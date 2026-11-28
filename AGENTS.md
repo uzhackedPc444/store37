@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Store application architecture
+- Keep private store pages under the integration-managed authenticated layout; enforce owner role and first-password-change status again in database policies and actions.
+- Use PostgreSQL transaction functions for all stock and financial writes, with ordered row locks and immutable cost snapshots, so concurrent sales cannot oversell or partially post.
+- Fetch aggregate dashboard metrics in the database and bound detail lists; never calculate store-wide totals from a paginated client list.
+- Keep reusable store UI, domain types, and query options in focused store modules; each navigation surface owns a distinct route and metadata.
+- Keep generated identifiers machine-readable with proven QR, barcode, and scanner libraries; print only labels or reports through print-specific CSS.

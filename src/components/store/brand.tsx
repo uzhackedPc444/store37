@@ -1,0 +1,2 @@
+import { Boxes } from 'lucide-react';
+export function Brand({ compact = false }: { compact?: boolean }) { return <div className="brand"><span className="brand-mark"><Boxes size={23} strokeWidth={1.8}/></span>{!compact && <div><strong>STORE <span>CONTROL</span></strong><small>DO‘KON BOSHQARUVI</small></div>}</div>; }

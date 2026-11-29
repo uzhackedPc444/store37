@@ -1,6 +1,6 @@
 # STORE CONTROL
 
-- [ ] Secure owner account, owner profile and preferences, first-login password change, and protected screens.
+- [x] Secure owner account, owner profile and preferences, first-login password change, and protected screens.
 - [ ] Persistent products, categories, inventory movements, alerts, and audit history.
 - [ ] Atomic POS, sales, credit, repayments, and expenses with accurate accounting.
 - [ ] Dark Uzbek dashboard, product/warehouse tables, scanner, printable codes and labels.

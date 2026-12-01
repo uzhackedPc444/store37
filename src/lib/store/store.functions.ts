@@ -26,3 +26,26 @@ export const changeOwnerPassword = createServerFn({ method: 'POST' }).middleware
   if (error) throw new Error('Parol yangilandi, ammo ruxsatni yangilash amalga oshmadi. Qayta urinib ko‘ring.');
   return { ok: true };
 });
+export const getOwnerProfile = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  const { data, error } = await context.supabase.from('profiles').select('id, display_name, avatar_path, preferences').eq('id', context.userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const prefs = (data?.preferences && typeof data.preferences === 'object' && !Array.isArray(data.preferences) ? data.preferences : {}) as Record<string, unknown>;
+  return {
+    id: context.userId,
+    display_name: data?.display_name ?? 'Do‘kon egasi',
+    avatar_path: data?.avatar_path ?? null,
+    preferences: {
+      default_period: Number(prefs['default_period']) || 7,
+      compact_tables: Boolean(prefs['compact_tables']),
+      sound_on_scan: prefs['sound_on_scan'] !== false,
+    },
+  };
+});
+export const updateOwnerProfile = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator(z.object({
+  display_name: z.string().trim().min(2).max(80),
+  preferences: z.object({ default_period: z.number().int().min(7).max(90), compact_tables: z.boolean(), sound_on_scan: z.boolean() }),
+})).handler(async ({ data, context }) => {
+  const { error } = await context.supabase.from('profiles').update({ display_name: data.display_name, preferences: data.preferences as Json }).eq('id', context.userId);
+  if (error) throw new Error(error.message);
+  return { ok: true };
+});

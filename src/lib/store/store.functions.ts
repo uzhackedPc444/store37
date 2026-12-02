@@ -40,7 +40,13 @@ export const changeOwnerPassword = createServerFn({ method: 'POST' }).middleware
     password: data.password,
     app_metadata: { ...userData.user.app_metadata, must_change_password: false },
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (/at least (\d+) characters/i.test(error.message)) {
+      const min = error.message.match(/at least (\d+) characters/i)?.[1] ?? '6';
+      throw new Error(`Tizim xavfsizligi kamida ${min} ta belgili parol talab qiladi`);
+    }
+    throw new Error(error.message);
+  }
   return { ok: true, email };
 });
 export const getOwnerProfile = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {

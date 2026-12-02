@@ -6,3 +6,4 @@
 - [x] Dark Uzbek dashboard, product/warehouse tables, scanner, printable codes and labels.
 - [x] Suppliers and purchases, finance, analytics, daily snapshots, settings and exports.
 - [x] Verify core flows, security, transaction integrity, and responsive layouts.
+- [ ] Fix login redirect, server-side password change, 4-character minimum password, profile preferences, sign-out hygiene, and live browser verification.

@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ownerProfileQuery, storeQuery, useStoreAction, useUpdateOwnerProfile } from '@/lib/store/queries';
 import { changeOwnerPassword } from '@/lib/store/store.functions';
+import { supabase } from '@/integrations/supabase/client';
 import { PageHeading, SubmitButton, numberValue, textValue } from './common';
 
 export function SettingsPage({ email }: { email: string }) {
@@ -68,6 +69,10 @@ export function SettingsPage({ email }: { email: string }) {
     const current = String(f.get('current') ?? '');
     const password = String(f.get('password') ?? '');
     const confirm = String(f.get('confirm') ?? '');
+    if (password.length < 4) {
+      toast.error('Yangi parol kamida 4 ta belgidan iborat bo‘lishi kerak');
+      return;
+    }
     if (password !== confirm) {
       toast.error('Yangi parollar bir xil emas');
       return;
@@ -75,6 +80,8 @@ export function SettingsPage({ email }: { email: string }) {
     setPwPending(true);
     try {
       await updatePassword({ data: { current, password } });
+      const { error: reloginError } = await supabase.auth.signInWithPassword({ email, password });
+      if (reloginError) await supabase.auth.refreshSession();
       toast.success('Parol muvaffaqiyatli yangilandi');
       formEl.reset();
     } catch (err) {
@@ -161,13 +168,13 @@ export function SettingsPage({ email }: { email: string }) {
           <section className="panel panel-body">
             <div className="section-top">
               <h2 className="flex items-center gap-2"><LockKeyhole size={15} /> Parolni o‘zgartirish</h2>
-              <small>Kamida 12 ta belgi</small>
+              <small>Kamida 4 ta belgi</small>
             </div>
             <form onSubmit={submitPassword}>
               <div className="form-grid">
                 <label className="full">Joriy parol<input name="current" type="password" autoComplete="current-password" required /></label>
-                <label className="full">Yangi parol<input name="password" type="password" autoComplete="new-password" minLength={12} required /></label>
-                <label className="full">Yangi parolni takrorlang<input name="confirm" type="password" autoComplete="new-password" minLength={12} required /></label>
+                <label className="full">Yangi parol<input name="password" type="password" autoComplete="new-password" minLength={4} required /></label>
+                <label className="full">Yangi parolni takrorlang<input name="confirm" type="password" autoComplete="new-password" minLength={4} required /></label>
               </div>
               <div className="form-actions">
                 <SubmitButton pending={pwPending} label="Parolni yangilash" />

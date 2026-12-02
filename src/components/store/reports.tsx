@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Printer, Download, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { storeQuery, useStoreAction } from '@/lib/store/queries';
+import { ownerProfileQuery, storeQuery, useStoreAction } from '@/lib/store/queries';
 import { localDate, money, quantity, exportCSV } from '@/lib/store/domain';
 import type { Metrics } from '@/lib/store/types';
 import { Brand } from './brand';
@@ -63,8 +63,10 @@ function ReportSheet({ metrics, storeName, confirmed }: { metrics: Metrics; stor
 }
 
 export function ReportsPage() {
+  const { data: profile } = useSuspenseQuery(ownerProfileQuery());
   const [date, setDate] = useState(localDate());
-  const [days, setDays] = useState(30);
+  const [daysOverride, setDaysOverride] = useState<number | null>(null);
+  const days = daysOverride ?? profile.preferences.default_period;
   const [profitMode, setProfitMode] = useState(false);
   const [printing, setPrinting] = useState(false);
   const { data } = useSuspenseQuery(storeQuery(date, days));
@@ -106,7 +108,7 @@ export function ReportsPage() {
             </div>
             <div className="segment">
               {[{ n: 7, t: '7 kun' }, { n: 30, t: '30 kun' }, { n: 90, t: '90 kun' }].map((v) => (
-                <Button key={v.n} variant="ghost" className={days === v.n ? 'selected' : ''} onClick={() => setDays(v.n)}>{v.t}</Button>
+                <Button key={v.n} variant="ghost" className={days === v.n ? 'selected' : ''} onClick={() => setDaysOverride(v.n)}>{v.t}</Button>
               ))}
             </div>
           </div>

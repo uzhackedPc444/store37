@@ -42,8 +42,8 @@ const mobileNav = [
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
-    const { data } = await supabase.auth.getSession();
-    const user = data.session?.user;
+    const { data } = await supabase.auth.getUser();
+    const user = data.user;
     if (!user) throw redirect({ to: "/" });
     if (user.app_metadata["must_change_password"] !== false) throw redirect({ to: "/change-password" });
     return { email: user.email ?? "" };
@@ -52,7 +52,7 @@ export const Route = createFileRoute("/_authenticated")({
 });
 
 function Layout() {
-  const { email } = Route.useRouteContext();
+  const { email, queryClient } = Route.useRouteContext();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -75,6 +75,7 @@ function Layout() {
   const unread = store?.metrics.unread ?? 0;
   const displayName = profile?.display_name || "Do‘kon egasi";
   const storeName = store?.settings.name || "STORE CONTROL";
+  const compactTables = Boolean(profile?.preferences.compact_tables);
   const allNav = [...primaryNav, ...secondaryNav];
   const currentLabel = allNav.find((n) => n.to === pathname)?.label ?? "Boshqaruv paneli";
 
@@ -83,8 +84,15 @@ function Layout() {
   const matchedCustomers = q && store ? store.customers.filter((c) => [c.name, c.phone].some((v) => v.toLowerCase().includes(q))).slice(0, 4) : [];
   const matchedSales = q && store ? store.sales.filter((s) => s.receipt.toLowerCase().includes(q)).slice(0, 4) : [];
 
+  async function handleSignOut() {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    await supabase.auth.signOut();
+    await navigate({ to: "/", replace: true });
+  }
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell${compactTables ? " compact-tables" : ""}`}>
       {open && <div className="sidebar-backdrop" onClick={() => setOpen(false)} />}
       <aside className={`sidebar${open ? " open" : ""}`}>
         <Brand />
@@ -117,7 +125,7 @@ function Layout() {
             <strong className="truncate">{displayName}</strong>
             <small className="truncate block">{email}</small>
           </div>
-          <Button variant="ghost" size="icon" aria-label="Chiqish" onClick={async () => { await supabase.auth.signOut(); await navigate({ to: "/" }); }}>
+          <Button variant="ghost" size="icon" aria-label="Chiqish" onClick={handleSignOut}>
             <LogOut />
           </Button>
         </div>

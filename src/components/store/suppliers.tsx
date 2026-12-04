@@ -156,8 +156,8 @@ export function SuppliersPage() {
               <div className="full space-y-2">
                 <div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">Mahsulotlar</span><Button type="button" variant="outline" size="sm" onClick={() => setRows([...rows, { product_id: '', quantity: 1, price: 0 }])}><Plus />Qator qo‘shish</Button></div>
                 {rows.map((row, idx) => (
-                  <div key={idx} className="grid grid-cols-[1fr_80px_110px_32px] gap-2 items-center">
-                    <select aria-label="Mahsulot" value={row.product_id} onChange={(e) => { const p = data.products.find((x) => x.id === e.target.value); setRows(rows.map((r, i) => i === idx ? { ...r, product_id: e.target.value, price: p ? p.purchase_price : r.price } : r)); }} required>
+                  <div key={idx} className="grid grid-cols-[1fr_1fr_36px] sm:grid-cols-[1fr_80px_110px_32px] gap-2 items-center">
+                    <select className="col-span-3 sm:col-span-1" aria-label="Mahsulot" value={row.product_id} onChange={(e) => { const p = data.products.find((x) => x.id === e.target.value); setRows(rows.map((r, i) => i === idx ? { ...r, product_id: e.target.value, price: p ? p.purchase_price : r.price } : r)); }} required>
                       <ProductOptions products={data.products} />
                     </select>
                     <input aria-label="Miqdor" type="number" min="0.001" step="0.001" value={row.quantity} onChange={(e) => setRows(rows.map((r, i) => i === idx ? { ...r, quantity: Number(e.target.value) } : r))} required />

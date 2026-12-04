@@ -101,7 +101,7 @@ export function ReportsPage() {
       <section className="panel mb-6">
         <div className="panel-head">
           <div><h2>{profitMode ? 'Sof foyda dinamikasi' : 'Savdo dinamikasi'}</h2><p>Tanlangan davr bo‘yicha taqqoslash</p></div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="segment">
               <Button variant="ghost" className={!profitMode ? 'selected' : ''} onClick={() => setProfitMode(false)}>Savdo</Button>
               <Button variant="ghost" className={profitMode ? 'selected' : ''} onClick={() => setProfitMode(true)}>Sof foyda</Button>

@@ -1,5 +1,7 @@
 # STORE CONTROL
 
+- [ ] Deliver Android build-source ZIP with launcher icon and Uzbek build instructions.
+
 - [x] Verify mobile layouts and camera decoding for QR and barcode in scanner and POS.
 
 - [x] Secure owner account, owner profile and preferences, first-login password change, and protected screens.

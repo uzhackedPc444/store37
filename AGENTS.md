@@ -35,3 +35,4 @@ use the editor.
 - Fetch aggregate dashboard metrics in the database and bound detail lists; never calculate store-wide totals from a paginated client list.
 - Keep reusable store UI, domain types, and query options in focused store modules; each navigation surface owns a distinct route and metadata.
 - Keep generated identifiers machine-readable with proven QR, barcode, and scanner libraries; print only labels or reports through print-specific CSS.
+- Share camera decode hints and product-code matching in the store scanning module so QR and barcode inputs behave identically in scanner and POS.

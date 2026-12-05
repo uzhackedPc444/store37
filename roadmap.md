@@ -1,5 +1,7 @@
 # STORE CONTROL
 
+- [ ] Verify mobile layouts and camera decoding for QR and barcode in scanner and POS.
+
 - [x] Secure owner account, owner profile and preferences, first-login password change, and protected screens.
 - [x] Persistent products, categories, inventory movements, alerts, and audit history.
 - [x] Atomic POS, sales, credit, repayments, and expenses with accurate accounting.

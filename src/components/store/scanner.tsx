@@ -7,6 +7,7 @@ import { Modal, PageHeading, ProductCell, StockBadge } from './common';
 import { money, playScanBeep, quantity } from '@/lib/store/domain';
 import type { Product } from '@/lib/store/types';
 import { toast } from 'sonner';
+import { scanHints, scannedProduct } from '@/lib/store/scanning';
 
 interface ReticleBox {
   left: number;
@@ -70,12 +71,16 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
   useEffect(() => {
     let active = true;
     let stop: (() => void) | undefined;
-    import('@zxing/browser').then(async ({ BrowserMultiFormatReader }) => {
-      const reader = new BrowserMultiFormatReader();
-      if (!video.current) return;
+    async function start() {
       try {
+        const { BrowserMultiFormatReader } = await import('@zxing/browser');
+        if (!active || !video.current) return;
+        const reader = new BrowserMultiFormatReader(scanHints(), {
+          delayBetweenScanAttempts: 120,
+          delayBetweenScanSuccess: 350,
+        });
         const controls = await reader.decodeFromConstraints(
-          { video: { facingMode: 'environment' } },
+          { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } },
           video.current,
           (result) => {
             if (!result || !active) return;
@@ -102,7 +107,8 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
       } catch {
         if (active) setError('Kamera ochilmadi. Kamera ruxsatini tekshiring yoki kodni qo‘lda kiriting.');
       }
-    });
+    }
+    void start();
     return () => {
       active = false;
       if (resetTimer.current) clearTimeout(resetTimer.current);

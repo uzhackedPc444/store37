@@ -1,6 +1,6 @@
 # STORE CONTROL
 
-- [ ] Deliver Android build-source ZIP with launcher icon and Uzbek build instructions.
+- [x] Deliver Android build-source ZIP with launcher icon and Uzbek build instructions.
 
 - [x] Verify mobile layouts and camera decoding for QR and barcode in scanner and POS.
 

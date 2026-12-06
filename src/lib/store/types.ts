@@ -2,7 +2,7 @@ export interface Product { id: string; name: string; sku: string; barcode: strin
 export interface SaleItem { product_id: string; name: string; unit: string; quantity: number; price: number; cost: number }
 export interface Sale { id: string; receipt: string; customer: string | null; total: number; discount: number; cost: number; cash: number; card: number; debt: number; status: string; created_at: string; items: SaleItem[] }
 export interface Customer { id: string; name: string; phone: string; address: string; notes: string; debt: number }
-export interface Debt { id: string; customer: string; phone: string; receipt: string; amount: number; paid: number; due_date: string | null; created_at: string; payments: { amount: number; method: string; created_at: string }[] }
+export interface Debt { id: string; customer: string; phone: string; receipt: string; amount: number; paid: number; written_off: number; written_off_at: string | null; write_off_reason: string; notes: string; sale_status: string; items: SaleItem[]; due_date: string | null; created_at: string; payments: { amount: number; method: string; created_at: string }[] }
 export interface Transaction { id: string; kind: string; amount: number; method: string; category: string; description: string; created_at: string }
 export interface Movement { id: string; product_id: string; product: string; unit: string; previous_quantity: number; new_quantity: number; difference: number; reason: string; created_at: string }
 export interface Notification { id: string; product_id: string; product: string; stock: number; min_stock: number; severity: string; message: string; read_at: string | null; created_at: string }

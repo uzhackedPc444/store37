@@ -36,4 +36,5 @@ use the editor.
 - Keep reusable store UI, domain types, and query options in focused store modules; each navigation surface owns a distinct route and metadata.
 - Keep generated identifiers machine-readable with proven QR, barcode, and scanner libraries; print only labels or reports through print-specific CSS.
 - Share camera decode hints and product-code matching in the store scanning module so QR and barcode inputs behave identically in scanner and POS.
+- Close forgiven debts through an audited write-off field under the sale-then-debt lock order; subtract it from live balances without recording cash or deleting payments.
 - Package downloadable Android source as an HTTPS Capacitor wrapper with native camera permission and branded launcher assets; this reuses the published store without duplicating its private backend or credentials.

@@ -15,6 +15,13 @@
       "when": 1795847632894,
       "tag": "0001_store_atomic_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796536245768,
+      "tag": "0002_debt_notebook_write_off",
+      "breakpoints": true
     }
   ]
 }

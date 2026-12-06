@@ -9,7 +9,7 @@ export const getStore = createServerFn({ method: 'POST' }).middleware([requireSu
   if (error) throw new Error(error.message);
   return result;
 });
-export const storeAction = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator(z.object({ action: z.enum(['product', 'archive', 'movement', 'sale', 'refund', 'customer', 'repayment', 'expense', 'other_income', 'supplier', 'purchase', 'supplier_payment', 'category', 'settings', 'read_notifications', 'report']), payload: z.record(z.string(), z.json()) })).handler(async ({ data, context }) => {
+export const storeAction = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator(z.object({ action: z.enum(['product', 'archive', 'movement', 'sale', 'refund', 'customer', 'repayment', 'debt_write_off', 'expense', 'other_income', 'supplier', 'purchase', 'supplier_payment', 'category', 'settings', 'read_notifications', 'report']), payload: z.record(z.string(), z.json()) })).handler(async ({ data, context }) => {
   const { data: result, error } = await context.supabase.rpc('store_action', { p_action: data.action, p_data: data.payload as Json });
   if (error) throw new Error(error.message);
   return result;
@@ -68,7 +68,7 @@ export const updateOwnerProfile = createServerFn({ method: 'POST' }).middleware(
   display_name: z.string().trim().min(2).max(80),
   preferences: z.object({ default_period: z.number().int().min(7).max(90), compact_tables: z.boolean(), sound_on_scan: z.boolean() }),
 })).handler(async ({ data, context }) => {
-  const { error } = await context.supabase.from('profiles').update({ display_name: data.display_name, preferences: data.preferences as Json }).eq('id', context.userId);
+  const { error } = await context.supabase.from('profiles').update({ display_name: data.display_name, preferences: data.preferences }).eq('id', context.userId);
   if (error) throw new Error(error.message);
   return { ok: true };
 });

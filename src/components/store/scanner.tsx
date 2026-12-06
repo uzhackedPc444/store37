@@ -41,7 +41,7 @@ function computeReticle(video: HTMLVideoElement, points: { getX(): number; getY(
     minY = cy - h / 2;
     maxY = cy + h / 2;
   }
-  const pad = 16;
+  const pad = rawH >= 28 ? Math.max(4, Math.min(rawW, rawH) * 0.15) : 6;
   minX = Math.max(4, minX - pad);
   minY = Math.max(4, minY - pad);
   maxX = Math.min(cw - 4, maxX + pad);
@@ -64,9 +64,12 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
   callback.current = onScan;
   const [error, setError] = useState('');
   const [lockedCode, setLockedCode] = useState('');
+  const [phase, setPhase] = useState<'idle' | 'gliding' | 'locked'>('idle');
   const [box, setBox] = useState<ReticleBox>(IDLE_BOX);
   const last = useRef({ code: '', time: 0 });
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deliveryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -84,22 +87,27 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
           video.current,
           (result) => {
             if (!result || !active) return;
+            const code = result.getText();
+            if (code === last.current.code && Date.now() - last.current.time < 1500) return;
+            last.current = { code, time: Date.now() };
             const pts = result.getResultPoints?.() ?? [];
             if (video.current) {
               const next = computeReticle(video.current, pts);
               if (next) setBox(next);
             }
-            const code = result.getText();
             setLockedCode(code);
+            setPhase('gliding');
+            if (lockTimer.current) clearTimeout(lockTimer.current);
+            if (deliveryTimer.current) clearTimeout(deliveryTimer.current);
+            lockTimer.current = setTimeout(() => { if (active) setPhase('locked'); }, 300);
+            deliveryTimer.current = setTimeout(() => { if (active) callback.current(code); }, 550);
             if (resetTimer.current) clearTimeout(resetTimer.current);
             resetTimer.current = setTimeout(() => {
               if (!active) return;
               setBox(IDLE_BOX);
               setLockedCode('');
-            }, 950);
-            if (code === last.current.code && Date.now() - last.current.time < 1500) return;
-            last.current = { code, time: Date.now() };
-            callback.current(code);
+              setPhase('idle');
+            }, 1200);
           }
         );
         stop = () => controls.stop();
@@ -112,6 +120,8 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
     return () => {
       active = false;
       if (resetTimer.current) clearTimeout(resetTimer.current);
+      if (lockTimer.current) clearTimeout(lockTimer.current);
+      if (deliveryTimer.current) clearTimeout(deliveryTimer.current);
       stop?.();
     };
   }, []);
@@ -120,13 +130,13 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
     return <div className="empty-state"><CameraOff /><p role="alert">{error}</p></div>;
   }
 
-  const locked = Boolean(lockedCode);
+  const locked = phase === 'locked';
   return (
     <div className="scanner-viewport">
       <video className="camera-view" ref={video} muted playsInline />
       <div className="scanner-overlay" aria-hidden="true">
         <div
-          className={`scanner-reticle${locked ? ' locked' : ''}`}
+          className={`scanner-reticle ${phase}`}
           style={{
             left: `${box.left}%`,
             top: `${box.top}%`,
@@ -138,10 +148,10 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
           <span className="scanner-corner tr" />
           <span className="scanner-corner bl" />
           <span className="scanner-corner br" />
-          {!locked && <span className="scanner-beam" />}
+          {phase === 'idle' && <span className="scanner-beam" />}
         </div>
         <div className={`scanner-hint${locked ? ' locked' : ''}`}>
-          {locked ? <><CheckCircle2 size={13} /> {lockedCode}</> : 'QR yoki shtrix kodni ramkaga tuting'}
+          {locked ? <><CheckCircle2 size={13} /> {lockedCode}</> : phase === 'gliding' ? 'Kod aniqlandi…' : 'QR yoki shtrix kodni ramkaga tuting'}
         </div>
       </div>
     </div>

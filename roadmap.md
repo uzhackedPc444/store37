@@ -1,5 +1,8 @@
 # STORE CONTROL
 
+- [ ] Add 300 ms Glide & Lock for QR and barcode, and verify camera decoding.
+- [ ] Add Qarz Daftari with purchased items, balances, payments, and audited debt write-off without deleting financial history.
+
 - [x] Deliver Android build-source ZIP with launcher icon and Uzbek build instructions.
 
 - [x] Verify mobile layouts and camera decoding for QR and barcode in scanner and POS.

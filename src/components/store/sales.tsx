@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { Search, Download, Printer, RotateCcw, Plus, Users, CircleDollarSign, Banknote, History } from 'lucide-react';
+import { Search, Download, Printer, RotateCcw, Plus, Users, CircleDollarSign, Banknote, History, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { storeQuery, useStoreAction } from '@/lib/store/queries';
 import { money, quantity, dateTime, exportCSV } from '@/lib/store/domain';
 import type { Customer, Debt, Sale } from '@/lib/store/types';
 import { Empty, Modal, PageHeading, SubmitButton, numberValue, textValue } from './common';
 import { ReceiptDialog } from './printing';
+import { debtBalance } from '@/lib/store/debts';
 
 function saleBadge(s: Sale) {
   if (s.status === 'refunded') return { cls: 'refunded', text: 'Qaytarilgan' };
@@ -110,10 +111,19 @@ export function DebtsPage() {
   const [search, setSearch] = useState('');
   const [repayDebt, setRepayDebt] = useState<Debt | null>(null);
   const [historyDebt, setHistoryDebt] = useState<Debt | null>(null);
+  const [writeOffDebt, setWriteOffDebt] = useState<Debt | null>(null);
+  const [debtFilter, setDebtFilter] = useState('active');
   const [customerModal, setCustomerModal] = useState<Customer | 'new' | null>(null);
 
-  const activeDebts = data.debts.filter((d) => d.amount - d.paid > 0);
-  const filteredDebts = data.debts.filter((d) => !search.trim() || [d.customer, d.phone, d.receipt].some((v) => v.toLowerCase().includes(search.toLowerCase())));
+  const activeDebts = data.debts.filter((d) => debtBalance(d) > 0);
+  const filteredDebts = data.debts.filter((d) => {
+    const balance = debtBalance(d);
+    if (debtFilter === 'active' && balance <= 0) return false;
+    if (debtFilter === 'closed' && balance > 0) return false;
+    if (debtFilter === 'overdue' && !(balance > 0 && d.due_date && d.due_date < data.metrics.date)) return false;
+    const q = search.trim().toLowerCase();
+    return !q || [d.customer, d.phone, d.receipt, ...d.items.map(i => i.name)].some(v => v.toLowerCase().includes(q));
+  });
   const filteredCustomers = data.customers.filter((c) => !search.trim() || [c.name, c.phone, c.address].some((v) => v.toLowerCase().includes(search.toLowerCase())));
 
   async function submitRepayment(e: FormEvent<HTMLFormElement>) {
@@ -138,8 +148,8 @@ export function DebtsPage() {
 
   return (
     <>
-      <PageHeading title="Qarzlar va mijozlar" subtitle="Nasiya savdolar, qarz to‘lovlari va mijozlar ro‘yxati.">
-        <Button variant="outline" size="sm" onClick={() => exportCSV('qarzlar', filteredDebts.map((d) => ({ Mijoz: d.customer, Telefon: d.phone, Chek: d.receipt, Qarz: d.amount, Tolangan: d.paid, Qoldiq: d.amount - d.paid, Muddat: d.due_date ?? '' })))}>
+      <PageHeading title="Qarz Daftari" subtitle="Nasiya savdolar va mijozlar hisobi.">
+        <Button variant="outline" size="sm" onClick={() => exportCSV('qarz-daftari', filteredDebts.map((d) => ({ Mijoz: d.customer, Telefon: d.phone, Chek: d.receipt, Mahsulotlar: d.items.map(i => `${i.name}: ${i.quantity} ${i.unit}`).join('; '), Qarz: d.amount, Tolangan: d.paid, Kechirilgan: d.written_off, Qoldiq: debtBalance(d), Muddat: d.due_date ?? '' })))}>
           <Download />Eksport
         </Button>
         <Button size="sm" onClick={() => setCustomerModal('new')}><Plus />Yangi mijoz</Button>
@@ -155,9 +165,10 @@ export function DebtsPage() {
           <Button variant="ghost" className={tab === 'debts' ? 'selected' : ''} onClick={() => setTab('debts')}>Qarzlar ({data.debts.length})</Button>
           <Button variant="ghost" className={tab === 'customers' ? 'selected' : ''} onClick={() => setTab('customers')}>Mijozlar ({data.customers.length})</Button>
         </div>
+        {tab === 'debts' && <select aria-label="Qarz holati" value={debtFilter} onChange={e => setDebtFilter(e.target.value)}><option value="active">Faol qarzlar</option><option value="overdue">Muddati o‘tgan</option><option value="closed">Yopilgan</option><option value="all">Barcha yozuvlar</option></select>}
         <div className="search-field">
           <Search />
-          <input aria-label="Mijoz yoki chek qidirish" placeholder="Mijoz nomi, telefon yoki chek…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input aria-label="Mijoz yoki chek qidirish" placeholder="Mijoz, telefon, mahsulot yoki chek…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
       {tab === 'debts' ? (
@@ -166,23 +177,23 @@ export function DebtsPage() {
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
-                  <tr><th>Mijoz</th><th>Chek</th><th className="numeric">Jami qarz</th><th className="numeric">To‘langan</th><th className="numeric">Qoldiq</th><th>Muddat</th><th className="numeric">Amallar</th></tr>
+                  <tr><th>Mijoz / chek</th><th>Olingan mahsulotlar</th><th className="numeric">Jami qarz</th><th className="numeric">To‘langan</th><th className="numeric">Qoldiq (so‘m)</th><th>Muddat / holat</th><th className="numeric">Amallar</th></tr>
                 </thead>
                 <tbody>
                   {filteredDebts.map((d) => {
-                    const rem = Math.max(0, d.amount - d.paid);
+                    const rem = debtBalance(d);
                     return (
                       <tr key={d.id}>
-                        <td><strong>{d.customer}</strong><div className="muted text-xs">{d.phone}</div></td>
-                        <td className="mono">{d.receipt}</td>
+                        <td><strong>{d.customer}</strong><div className="muted text-xs">{d.phone}</div><div className="mono muted mt-2">{d.receipt}</div></td>
+                        <td className="debt-items">{d.items.map((i, index) => <div key={index}><strong>{i.name}</strong><span className="muted"> · {quantity(i.quantity)} {i.unit.toLowerCase()}</span></div>)}</td>
                         <td className="numeric">{money(d.amount)}</td>
                         <td className="numeric positive">{money(d.paid)}</td>
                         <td className={`numeric ${rem > 0 ? 'warning-text' : 'muted'}`}>{money(rem)}</td>
-                        <td className="muted">{d.due_date || '—'}</td>
+                        <td><div className="muted">{d.due_date || '—'}</div><span className={`badge mt-2 ${rem > 0 ? 'debt' : ''}`}>{d.sale_status === 'refunded' ? 'Qaytarilgan' : rem > 0 ? 'Faol' : d.written_off > 0 ? 'Kechirilgan' : 'To‘langan'}</span></td>
                         <td>
                           <div className="row-actions">
-                            <Button variant="ghost" size="icon" title="To‘lov tarixi" onClick={() => setHistoryDebt(d)}><History /></Button>
-                            {rem > 0 && <Button size="sm" variant="outline" onClick={() => setRepayDebt(d)}>To‘lov</Button>}
+                            <Button variant="ghost" size="icon" title="Qarz tafsilotlari" aria-label={`${d.receipt} tafsilotlari`} onClick={() => setHistoryDebt(d)}><History /></Button>
+                            {rem > 0 && <><Button size="icon" variant="outline" title="To‘lov qabul qilish" aria-label={`${d.receipt} to‘lov`} onClick={() => setRepayDebt(d)}><Banknote /></Button><Button variant="ghost" size="icon" title="Qarzni o‘chirish" aria-label={`${d.receipt} qarzni o‘chirish`} onClick={() => setWriteOffDebt(d)}><Trash2 /></Button></>}
                           </div>
                         </td>
                       </tr>
@@ -218,9 +229,9 @@ export function DebtsPage() {
       {repayDebt && (
         <Modal title="Qarz to‘lovini qabul qilish" open onClose={() => setRepayDebt(null)}>
           <form onSubmit={submitRepayment}>
-            <div className="payment-summary"><span>{repayDebt.customer} · {repayDebt.receipt}</span><strong>{money(repayDebt.amount - repayDebt.paid)} so‘m</strong></div>
+            <div className="payment-summary"><span>{repayDebt.customer} · {repayDebt.receipt}</span><strong>{money(debtBalance(repayDebt))} so‘m</strong></div>
             <div className="form-grid">
-              <label>To‘lov summasi (so‘m)<input name="amount" type="number" min="1" max={repayDebt.amount - repayDebt.paid} step="0.01" defaultValue={repayDebt.amount - repayDebt.paid} required /></label>
+              <label>To‘lov summasi (so‘m)<input name="amount" type="number" min="0.01" max={debtBalance(repayDebt)} step="0.01" defaultValue={debtBalance(repayDebt)} required /></label>
               <label>To‘lov turi<select name="method"><option value="cash">Naqd pul</option><option value="card">Plastik karta</option></select></label>
             </div>
             <div className="form-actions"><Button type="button" variant="outline" onClick={() => setRepayDebt(null)}>Bekor qilish</Button><SubmitButton pending={action.isPending} label="Qabul qilish" /></div>
@@ -228,12 +239,21 @@ export function DebtsPage() {
         </Modal>
       )}
       {historyDebt && (
-        <Modal title={`${historyDebt.customer} — to‘lovlar tarixi`} open onClose={() => setHistoryDebt(null)}>
+        <Modal title={`${historyDebt.customer} — qarz tafsilotlari`} open onClose={() => setHistoryDebt(null)}>
+          <div className="payment-summary"><span>{historyDebt.receipt}</span><strong>{money(debtBalance(historyDebt))} so‘m qoldiq</strong></div>
+          <p className="form-note mb-4">{dateTime(historyDebt.created_at)}{historyDebt.due_date && ` · Muddat: ${historyDebt.due_date}`}{historyDebt.notes && ` · ${historyDebt.notes}`}</p>
+          <div className="table-wrap mb-5"><table className="data-table"><thead><tr><th>Olingan mahsulot</th><th className="numeric">Miqdor</th><th className="numeric">Narx</th><th className="numeric">Jami (so‘m)</th></tr></thead><tbody>{historyDebt.items.map((i, index) => <tr key={index}><td>{i.name}</td><td className="numeric">{quantity(i.quantity)} {i.unit}</td><td className="numeric">{money(i.price)}</td><td className="numeric">{money(i.price * i.quantity)}</td></tr>)}</tbody></table></div>
+          {historyDebt.written_off > 0 && <p className="form-note mb-4">Kechirilgan: {money(historyDebt.written_off)} so‘m · {historyDebt.write_off_reason}{historyDebt.written_off_at && ` · ${dateTime(historyDebt.written_off_at)}`}</p>}
           {historyDebt.payments.length ? (
             <div className="table-wrap"><table className="data-table"><thead><tr><th>Sana</th><th>Usul</th><th className="numeric">Summa</th></tr></thead><tbody>{historyDebt.payments.map((p, i) => <tr key={i}><td className="muted">{dateTime(p.created_at)}</td><td>{p.method === 'card' ? 'Karta' : 'Naqd'}</td><td className="numeric positive">{money(p.amount)} so‘m</td></tr>)}</tbody></table></div>
           ) : <Empty title="Hali to‘lovlar yo‘q" />}
         </Modal>
       )}
+      {writeOffDebt && <Modal title="Qarzni o‘chirish" open onClose={() => setWriteOffDebt(null)}><form onSubmit={async e => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        try { await action.mutateAsync({ action: 'debt_write_off', payload: { debt_id: writeOffDebt.id, reason: textValue(f, 'reason') } }); setWriteOffDebt(null); } catch {}
+      }}><div className="payment-summary"><span>{writeOffDebt.customer}</span><strong>{money(debtBalance(writeOffDebt))} so‘m</strong></div><p className="form-note mb-4">Qarz qoldig‘i kechiriladi. Pul tushumi yozilmaydi; sotuv, to‘lovlar va o‘chirish tarixi saqlanadi.</p><label>Sabab<textarea name="reason" minLength={3} maxLength={500} required rows={3} /></label><div className="form-actions"><Button type="button" variant="outline" onClick={() => setWriteOffDebt(null)}>Bekor qilish</Button><SubmitButton pending={action.isPending} label="Qarzni kechirish" /></div></form></Modal>}
       {customerModal && (
         <Modal title={customerModal === 'new' ? 'Yangi mijoz' : 'Mijozni tahrirlash'} open onClose={() => setCustomerModal(null)}>
           <form onSubmit={submitCustomer}>

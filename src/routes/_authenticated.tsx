@@ -16,7 +16,7 @@ const primaryNav = [
   { to: "/dashboard", label: "Boshqaruv paneli", icon: LayoutDashboard },
   { to: "/pos", label: "Savdo", icon: ShoppingCart },
   { to: "/sales", label: "Sotuvlar", icon: Receipt },
-  { to: "/debts", label: "Qarzdorlik", icon: HandCoins },
+  { to: "/debts", label: "Qarz Daftari", icon: HandCoins },
   { to: "/products", label: "Mahsulotlar", icon: Package },
   { to: "/warehouse", label: "Ombor", icon: Warehouse },
   { to: "/scanner", label: "Skaner", icon: ScanLine },

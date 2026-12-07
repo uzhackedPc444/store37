@@ -5,6 +5,36 @@ import { Button } from '@/components/ui/button';
 import { Modal, ProductThumb } from './common';
 import { money, dateTime } from '@/lib/store/domain';
 import type { Product, Sale, Settings } from '@/lib/store/types';
+
+// Prints in an isolated iframe once QR images and barcode bars exist, so the modal and app never leak into the page.
+async function printStaged(root: HTMLElement) {
+  const deadline = Date.now() + 3000;
+  const ready = () => Array.from(root.querySelectorAll('img')).every((i) => i.getAttribute('src') && i.complete) && Array.from(root.querySelectorAll('svg.label-barcode')).every((v) => v.childElementCount > 0);
+  while (!ready() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 60));
+  const clone = root.cloneNode(true) as HTMLElement;
+  clone.classList.remove('print-staging');
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument!;
+  const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"],style')).map((n) => n.outerHTML).join('');
+  doc.open();
+  doc.write(`<!doctype html><html><head>${styles}</head><body>${clone.outerHTML}</body></html>`);
+  doc.close();
+  await new Promise<void>((resolve) => {
+    const links = Array.from(doc.querySelectorAll('link[rel="stylesheet"]')) as HTMLLinkElement[];
+    let left = links.length; if (!left) return resolve();
+    const done = () => { if (--left <= 0) resolve(); };
+    links.forEach((l) => { l.onload = done; l.onerror = done; });
+    setTimeout(resolve, 1500);
+  });
+  const imgs = Array.from(doc.images);
+  await Promise.all(imgs.map((i) => i.complete ? null : new Promise((r) => { i.onload = r; i.onerror = r; })));
+  frame.contentWindow!.focus();
+  frame.contentWindow!.print();
+  setTimeout(() => frame.remove(), 1000);
+}
 function Codes({ product, qr, barcode }: { product: Product; qr: boolean; barcode: boolean }) {
   const [url, setUrl] = useState('');
   const ref = useRef<SVGSVGElement>(null);
@@ -79,10 +109,12 @@ export function LabelDialog({ products, settings, onClose }: { products: Product
   const [image, setImage] = useState(false);
   const [printing, setPrinting] = useState(false);
   const first = products[0];
+  const stage = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!printing) return;
-    const timer = setTimeout(() => { window.print(); setPrinting(false); }, 700);
-    return () => clearTimeout(timer);
+    let alive = true;
+    const t = setTimeout(() => { if (stage.current) void printStaged(stage.current).finally(() => { if (alive) setPrinting(false); }); }, 50);
+    return () => { alive = false; clearTimeout(t); };
   }, [printing]);
 
   return (
@@ -120,7 +152,7 @@ export function LabelDialog({ products, settings, onClose }: { products: Product
         </Button>
       </div>
       {printing && createPortal(
-        <div className="print-region">
+        <div className="print-region print-staging" ref={stage}>
           <div className="label-sheet">
             {products.flatMap((p) => Array.from({ length: copies }, (_, i) => (
               <Label key={`${p.id}-${i}`} product={p} storeName={settings.name} size={size} qr={qr} barcode={barcode} image={image} />
@@ -133,4 +165,4 @@ export function LabelDialog({ products, settings, onClose }: { products: Product
   );
 }
 export function ReceiptContent({ sale, settings }: { sale: Sale; settings: Settings }) {return <div className="receipt-preview"><h3>{settings.name}</h3><p>{settings.address}</p><p>{settings.phone}</p><h3>{sale.receipt}</h3><p>{dateTime(sale.created_at)}</p><table><tbody>{sale.items.map((i,n)=><tr key={n}><td>{i.name}<br/>{i.quantity} × {money(i.price)}</td><td className="numeric">{money(i.quantity*i.price)}</td></tr>)}</tbody></table>{sale.discount>0&&<div className="receipt-payment"><span>Chegirma</span><span>{money(sale.discount)}</span></div>}<div className="receipt-total"><span>JAMI</span><span>{money(sale.total)} so‘m</span></div><div className="receipt-payment"><span>Naqd</span><span>{money(sale.cash)}</span></div><div className="receipt-payment"><span>Karta</span><span>{money(sale.card)}</span></div><div className="receipt-payment"><span>Qarz</span><span>{money(sale.debt)}</span></div><h3>Xaridingiz uchun rahmat!</h3></div>;}
-export function ReceiptDialog({ sale, settings, onClose }: { sale: Sale; settings: Settings; onClose: () => void }) {const [printing,setPrinting]=useState(false);useEffect(()=>{if(!printing)return;const timer=setTimeout(()=>{window.print();setPrinting(false);},200);return()=>clearTimeout(timer);},[printing]);return <Modal title="Sotuv cheki" open onClose={onClose}><ReceiptContent sale={sale} settings={settings}/><div className="form-actions"><Button variant="outline" onClick={onClose}>Yopish</Button><Button onClick={()=>setPrinting(true)}><Printer/>Chekni chop etish</Button></div>{printing&&createPortal(<div className="print-region"><ReceiptContent sale={sale} settings={settings}/></div>,document.body)}</Modal>;}
+export function ReceiptDialog({ sale, settings, onClose }: { sale: Sale; settings: Settings; onClose: () => void }) {const [printing,setPrinting]=useState(false);const stage=useRef<HTMLDivElement>(null);useEffect(()=>{if(!printing)return;const t=setTimeout(()=>{if(stage.current)void printStaged(stage.current).finally(()=>setPrinting(false));},50);return()=>clearTimeout(t);},[printing]);return <Modal title="Sotuv cheki" open onClose={onClose}><ReceiptContent sale={sale} settings={settings}/><div className="form-actions"><Button variant="outline" onClick={onClose}>Yopish</Button><Button onClick={()=>setPrinting(true)}><Printer/>Chekni chop etish</Button></div>{printing&&createPortal(<div className="print-region print-staging" ref={stage}><ReceiptContent sale={sale} settings={settings}/></div>,document.body)}</Modal>;}

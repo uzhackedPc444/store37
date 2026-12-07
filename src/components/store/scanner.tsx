@@ -82,10 +82,8 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
           delayBetweenScanAttempts: 120,
           delayBetweenScanSuccess: 350,
         });
-        const controls = await reader.decodeFromConstraints(
-          { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } },
-          video.current,
-          (result) => {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
+        const onResult = (result: import('@zxing/library').Result | undefined) => {
             if (!result || !active) return;
             const code = result.getText();
             if (code === last.current.code && Date.now() - last.current.time < 1500) return;
@@ -108,12 +106,25 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
               setLockedCode('');
               setPhase('idle');
             }, 1200);
-          }
-        );
-        stop = () => controls.stop();
+        };
+        const attempts: MediaStreamConstraints[] = [
+          { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } },
+          { audio: false, video: { facingMode: 'environment' } },
+          { audio: false, video: true },
+        ];
+        let controls: { stop(): void } | null = null;
+        let lastError: unknown;
+        for (const c of attempts) {
+          try { controls = await reader.decodeFromConstraints(c, video.current, (r) => onResult(r ?? undefined)); break; } catch (e) { lastError = e; }
+        }
+        if (!controls) throw lastError;
+        stop = () => controls!.stop();
         if (!active) stop();
-      } catch {
-        if (active) setError('Kamera ochilmadi. Kamera ruxsatini tekshiring yoki kodni qo‘lda kiriting.');
+      } catch (e) {
+        if (!active) return;
+        const name = e instanceof Error ? e.name : '';
+        const inFrame = window.self !== window.top;
+        setError(name === 'NotAllowedError' ? (inFrame ? 'Kamera ruxsati bloklandi. Ilovani yangi oynada yoki telefonda oching va kameraga ruxsat bering.' : 'Kameraga ruxsat berilmadi. Brauzer sozlamalarida kamera ruxsatini yoqing.') : name === 'NotFoundError' ? 'Kamera topilmadi.' : 'Kamera ochilmadi. Ilovani yangi oynada oching yoki kodni qo‘lda kiriting.');
       }
     }
     void start();

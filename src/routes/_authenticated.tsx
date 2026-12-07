@@ -42,8 +42,9 @@ const mobileNav = [
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
-    const { data } = await supabase.auth.getUser();
-    const user = data.user;
+    // Local session read keeps navigation instant; the database re-checks ownership on every call.
+    const { data } = await supabase.auth.getSession();
+    const user = data.session?.user;
     if (!user) throw redirect({ to: "/" });
     if (user.app_metadata["must_change_password"] !== false) throw redirect({ to: "/change-password" });
     return { email: user.email ?? "" };

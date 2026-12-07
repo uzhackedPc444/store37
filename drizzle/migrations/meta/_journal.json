@@ -22,6 +22,13 @@
       "when": 1796536245768,
       "tag": "0002_debt_notebook_write_off",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796655856936,
+      "tag": "0003_fix_debt_amount_ambiguity",
+      "breakpoints": true
     }
   ]
 }

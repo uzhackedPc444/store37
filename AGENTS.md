@@ -38,3 +38,5 @@ use the editor.
 - Share camera decode hints and product-code matching in the store scanning module so QR and barcode inputs behave identically in scanner and POS.
 - Close forgiven debts through an audited write-off field under the sale-then-debt lock order; subtract it from live balances without recording cash or deleting payments.
 - Package downloadable Android source as an HTTPS Capacitor wrapper with native camera permission and branded launcher assets; this reuses the published store without duplicating its private backend or credentials.
+- Keep theme and text-size choices per device in the store appearance module, applied by the root boot script before paint so pages never flash the wrong theme.
+- Print labels and receipts through an isolated iframe after codes finish rendering, so the app and dialogs never leak into the printout.

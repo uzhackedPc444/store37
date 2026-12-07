@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { applyAppearance, DEFAULT_FONT_SCALE, FONT_SCALES, readAppearance, type ThemeMode } from '@/lib/store/appearance';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
-import { Store, User, LockKeyhole, Plus, Tag } from 'lucide-react';
+import { Store, User, LockKeyhole, Plus, Tag, Palette, RotateCcw, Moon, Sun } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ownerProfileQuery, storeQuery, useStoreAction, useUpdateOwnerProfile } from '@/lib/store/queries';
@@ -19,6 +20,10 @@ export function SettingsPage({ email }: { email: string }) {
   const [pwPending, setPwPending] = useState(false);
 
   const s = data.settings;
+  const [theme, setTheme] = useState<ThemeMode>('dark');
+  const [fontScale, setFontScale] = useState(DEFAULT_FONT_SCALE);
+  useEffect(() => { const a = readAppearance(); setTheme(a.theme); setFontScale(a.fontScale); }, []);
+  function updateAppearance(t: ThemeMode, f: number) { setTheme(t); setFontScale(f); applyAppearance(t, f); }
 
   async function submitStore(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -140,6 +145,27 @@ export function SettingsPage({ email }: { email: string }) {
         </div>
 
         <div className="grid gap-6 content-start">
+          <section className="panel panel-body">
+            <div className="section-top">
+              <h2 className="flex items-center gap-2"><Palette size={15} /> Ko‘rinish</h2>
+              <small>Shu qurilmada saqlanadi</small>
+            </div>
+            <div className="grid gap-4">
+              <div className="grid gap-2"><span className="muted text-xs">Mavzu</span>
+                <div className="appearance-options">
+                  <Button type="button" variant="outline" size="sm" className={theme === 'dark' ? 'selected' : ''} onClick={() => updateAppearance('dark', fontScale)}><Moon />Qorong‘i</Button>
+                  <Button type="button" variant="outline" size="sm" className={theme === 'light' ? 'selected' : ''} onClick={() => updateAppearance('light', fontScale)}><Sun />Yorug‘ (oq)</Button>
+                </div>
+              </div>
+              <div className="grid gap-2"><span className="muted text-xs">Shrift o‘lchami: {Math.round(fontScale * 100)}%</span>
+                <div className="appearance-options">
+                  {FONT_SCALES.map((f) => <Button key={f} type="button" variant="outline" size="sm" className={fontScale === f ? 'selected' : ''} onClick={() => updateAppearance(theme, f)}>{Math.round(f * 100)}%{f === DEFAULT_FONT_SCALE ? ' (standart)' : ''}</Button>)}
+                </div>
+              </div>
+              <div><Button type="button" variant="ghost" size="sm" onClick={() => updateAppearance('dark', DEFAULT_FONT_SCALE)}><RotateCcw />Standartga qaytarish</Button></div>
+            </div>
+          </section>
+
           <section className="panel panel-body">
             <div className="section-top">
               <h2 className="flex items-center gap-2"><User size={15} /> Do‘kon egasi profili</h2>

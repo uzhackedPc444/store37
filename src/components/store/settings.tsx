@@ -1,14 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { applyAppearance, DEFAULT_FONT_SCALE, FONT_SCALES, readAppearance, type ThemeMode } from '@/lib/store/appearance';
+import { applyAppearance, clampFontScale, DEFAULT_FONT_SCALE, FONT_SCALES, MAX_FONT_SCALE, MIN_FONT_SCALE, previewFontScale, readAppearance, type ThemeMode } from '@/lib/store/appearance';
+import { LANGUAGES, setLanguage, useLanguage, useT } from '@/lib/store/i18n';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
-import { Store, User, LockKeyhole, Plus, Tag, Palette, RotateCcw, Moon, Sun } from 'lucide-react';
+import { Store, User, LockKeyhole, Plus, Tag, Palette, RotateCcw, Moon, Sun, Languages } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ownerProfileQuery, storeQuery, useStoreAction, useUpdateOwnerProfile } from '@/lib/store/queries';
 import { changeOwnerPassword } from '@/lib/store/store.functions';
 import { supabase } from '@/integrations/supabase/client';
-import { PageHeading, SubmitButton, numberValue, textValue } from './common';
+import { Modal, PageHeading, SubmitButton, numberValue, textValue } from './common';
 
 export function SettingsPage({ email }: { email: string }) {
   const { data } = useSuspenseQuery(storeQuery());
@@ -24,6 +25,19 @@ export function SettingsPage({ email }: { email: string }) {
   const [fontScale, setFontScale] = useState(DEFAULT_FONT_SCALE);
   useEffect(() => { const a = readAppearance(); setTheme(a.theme); setFontScale(a.fontScale); }, []);
   function updateAppearance(t: ThemeMode, f: number) { setTheme(t); setFontScale(f); applyAppearance(t, f); }
+  const lang = useLanguage();
+  const tr = useT();
+  // Font size is previewed live; it is saved only when the owner confirms it.
+  const [pendingScale, setPendingScale] = useState<number | null>(null);
+  const [customText, setCustomText] = useState('');
+  const [asking, setAsking] = useState(false);
+  const shownScale = pendingScale ?? fontScale;
+  function proposeScale(f: number) { const v = clampFontScale(f); setPendingScale(v); previewFontScale(v); setAsking(true); }
+  function confirmScale(keep: boolean) {
+    if (keep && pendingScale !== null) updateAppearance(theme, pendingScale);
+    else previewFontScale(fontScale);
+    setPendingScale(null); setCustomText(''); setAsking(false);
+  }
 
   async function submitStore(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -151,20 +165,41 @@ export function SettingsPage({ email }: { email: string }) {
               <small>Shu qurilmada saqlanadi</small>
             </div>
             <div className="grid gap-4">
-              <div className="grid gap-2"><span className="muted text-xs">Mavzu</span>
+              <div className="grid gap-2"><span className="muted text-xs flex items-center gap-1"><Languages size={13} />{tr('Til')}</span>
                 <div className="appearance-options">
-                  <Button type="button" variant="outline" size="sm" className={theme === 'dark' ? 'selected' : ''} onClick={() => updateAppearance('dark', fontScale)}><Moon />Qorong‘i</Button>
-                  <Button type="button" variant="outline" size="sm" className={theme === 'light' ? 'selected' : ''} onClick={() => updateAppearance('light', fontScale)}><Sun />Yorug‘ (oq)</Button>
+                  {LANGUAGES.map((l) => <Button key={l.value} type="button" variant="outline" size="sm" className={lang === l.value ? 'selected' : ''} onClick={() => setLanguage(l.value)}>{l.label}</Button>)}
                 </div>
               </div>
-              <div className="grid gap-2"><span className="muted text-xs">Shrift o‘lchami: {Math.round(fontScale * 100)}%</span>
+              <div className="grid gap-2"><span className="muted text-xs">{tr('Mavzu')}</span>
                 <div className="appearance-options">
-                  {FONT_SCALES.map((f) => <Button key={f} type="button" variant="outline" size="sm" className={fontScale === f ? 'selected' : ''} onClick={() => updateAppearance(theme, f)}>{Math.round(f * 100)}%{f === DEFAULT_FONT_SCALE ? ' (standart)' : ''}</Button>)}
+                  <Button type="button" variant="outline" size="sm" className={theme === 'dark' ? 'selected' : ''} onClick={() => updateAppearance('dark', fontScale)}><Moon />{tr('Qorong‘i')}</Button>
+                  <Button type="button" variant="outline" size="sm" className={theme === 'light' ? 'selected' : ''} onClick={() => updateAppearance('light', fontScale)}><Sun />{tr('Yorug‘ (oq)')}</Button>
                 </div>
               </div>
-              <div><Button type="button" variant="ghost" size="sm" onClick={() => updateAppearance('dark', DEFAULT_FONT_SCALE)}><RotateCcw />Standartga qaytarish</Button></div>
+              <div className="grid gap-2"><span className="muted text-xs">{tr('Shrift o‘lchami')}: {Math.round(shownScale * 100)}%</span>
+                <div className="appearance-options">
+                  {FONT_SCALES.map((f) => <Button key={f} type="button" variant="outline" size="sm" className={shownScale === f ? 'selected' : ''} onClick={() => proposeScale(f)}>{Math.round(f * 100)}%{f === DEFAULT_FONT_SCALE ? ` (${tr('standart')})` : ''}</Button>)}
+                </div>
+                <span className="muted text-xs mt-2">{tr('Maxsus')} ({Math.round(MIN_FONT_SCALE * 100)}–{Math.round(MAX_FONT_SCALE * 100)}%)</span>
+                <div className="flex items-center gap-3">
+                  <input type="range" aria-label="Shrift o‘lchami slider" className="flex-1" min={MIN_FONT_SCALE * 100} max={MAX_FONT_SCALE * 100} step={1} value={Math.round(shownScale * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setPendingScale(v); previewFontScale(v); }} onPointerUp={() => setAsking(true)} onKeyUp={() => setAsking(true)} />
+                  <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); if (customText) proposeScale(Number(customText) / 100); }}>
+                    <input aria-label="Maxsus shrift foizi" type="number" min={MIN_FONT_SCALE * 100} max={MAX_FONT_SCALE * 100} step={1} placeholder={String(Math.round(shownScale * 100))} value={customText} onChange={(e) => setCustomText(e.target.value)} style={{ width: 80 }} />
+                    <span className="muted text-xs">%</span>
+                    <Button type="submit" size="sm" variant="outline" disabled={!customText}>OK</Button>
+                  </form>
+                </div>
+              </div>
+              <div><Button type="button" variant="ghost" size="sm" onClick={() => { setPendingScale(null); setCustomText(''); updateAppearance('dark', DEFAULT_FONT_SCALE); setLanguage('uz'); }}><RotateCcw />{tr('Standartga qaytarish')}</Button></div>
             </div>
           </section>
+          {asking && pendingScale !== null && <Modal title="Shrift o‘lchami yoqdimi?" open onClose={() => confirmScale(false)}>
+            <p className="form-note">{Math.round(pendingScale * 100)}%</p>
+            <div className="form-actions">
+              <Button type="button" variant="outline" onClick={() => confirmScale(false)}>{tr('Yo‘q')}</Button>
+              <Button type="button" onClick={() => confirmScale(true)}>{tr('Ha')}</Button>
+            </div>
+          </Modal>}
 
           <section className="panel panel-body">
             <div className="section-top">

@@ -11,6 +11,7 @@ import { Modal } from "@/components/store/common";
 import { supabase } from "@/integrations/supabase/client";
 import { ownerProfileQuery, storeQuery } from "@/lib/store/queries";
 import { money, quantity } from "@/lib/store/domain";
+import { useT } from "@/lib/store/i18n";
 
 const primaryNav = [
   { to: "/dashboard", label: "Boshqaruv paneli", icon: LayoutDashboard },
@@ -78,6 +79,7 @@ function Layout() {
   const storeName = store?.settings.name || "STORE CONTROL";
   const compactTables = Boolean(profile?.preferences.compact_tables);
   const allNav = [...primaryNav, ...secondaryNav];
+  const t = useT();
   const currentLabel = allNav.find((n) => n.to === pathname)?.label ?? "Boshqaruv paneli";
 
   const q = query.trim().toLowerCase();
@@ -104,18 +106,18 @@ function Layout() {
             <small>UZS · Toshkent</small>
           </div>
         </div>
-        <div className="nav-label">ASOSIY</div>
+        <div className="nav-label">{t("ASOSIY")}</div>
         <nav>
           {primaryNav.map(({ to, label, icon: Icon }) => (
             <Link key={to} to={to} className="nav-item" activeProps={{ className: "nav-item active" }} onClick={() => setOpen(false)}>
-              <Icon />{label}
+              <Icon />{t(label)}
             </Link>
           ))}
           <div className="nav-divider" />
-          <div className="nav-label">BOSHQARUV</div>
+          <div className="nav-label">{t("BOSHQARUV")}</div>
           {secondaryNav.map(({ to, label, icon: Icon }) => (
             <Link key={to} to={to} className="nav-item" activeProps={{ className: "nav-item active" }} onClick={() => setOpen(false)}>
-              <Icon />{label}
+              <Icon />{t(label)}
               {to === "/notifications" && unread > 0 && <span className="nav-badge">{unread}</span>}
             </Link>
           ))}
@@ -138,7 +140,7 @@ function Layout() {
             <div className="breadcrumb">
               <span>{storeName}</span>
               <span>/</span>
-              <span>{currentLabel}</span>
+              <span>{t(currentLabel)}</span>
             </div>
           </div>
           <div className="topbar-actions">
@@ -159,7 +161,7 @@ function Layout() {
       <nav className="mobile-bottom" aria-label="Tezkor menyu">
         {mobileNav.map(({ to, label, icon: Icon }) => (
           <Link key={to} to={to} activeProps={{ className: "active" }}>
-            <Icon />{label}
+            <Icon />{t(label)}
           </Link>
         ))}
       </nav>

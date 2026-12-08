@@ -40,3 +40,4 @@ use the editor.
 - Package downloadable Android source as an HTTPS Capacitor wrapper with native camera permission and branded launcher assets; this reuses the published store without duplicating its private backend or credentials.
 - Keep theme and text-size choices per device in the store appearance module, applied by the root boot script before paint so pages never flash the wrong theme.
 - Print labels and receipts through an isolated iframe after codes finish rendering, so the app and dialogs never leak into the printout.
+- Translate UI through the store i18n module keyed by the Uzbek Latin source text; Cyrillic is transliterated automatically so only Russian and English need dictionary entries.

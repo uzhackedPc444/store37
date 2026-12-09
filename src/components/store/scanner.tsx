@@ -15,46 +15,68 @@ interface ReticleBox {
   width: number;
   height: number;
 }
+interface Pt { x: number; y: number }
 
 const IDLE_BOX: ReticleBox = { left: 18, top: 15, width: 64, height: 70 };
+const NATIVE_FORMATS = ['qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'data_matrix', 'aztec', 'pdf417'];
 
-function computeReticle(video: HTMLVideoElement, points: { getX(): number; getY(): number }[]): ReticleBox | null {
-  const vw = video.videoWidth;
-  const vh = video.videoHeight;
-  const cw = video.clientWidth;
-  const ch = video.clientHeight;
+interface NativeDetector { detect(src: CanvasImageSource): Promise<{ rawValue: string; cornerPoints?: Pt[] }[]> }
+interface NativeDetectorCtor { new (o: { formats: string[] }): NativeDetector; getSupportedFormats?: () => Promise<string[]> }
+
+/** Points are in video pixel space; returns the box as % of the visible (object-fit: cover) viewport. */
+function computeReticle(video: HTMLVideoElement, points: Pt[]): ReticleBox | null {
+  const vw = video.videoWidth, vh = video.videoHeight, cw = video.clientWidth, ch = video.clientHeight;
   if (!vw || !vh || !cw || !ch || !points.length) return null;
   const scale = Math.max(cw / vw, ch / vh);
-  const ox = (vw * scale - cw) / 2;
-  const oy = (vh * scale - ch) / 2;
-  const xs = points.map((p) => p.getX() * scale - ox);
-  const ys = points.map((p) => p.getY() * scale - oy);
-  let minX = Math.min(...xs);
-  let maxX = Math.max(...xs);
-  let minY = Math.min(...ys);
-  let maxY = Math.max(...ys);
-  const rawW = maxX - minX;
-  const rawH = maxY - minY;
-  if (rawH < 28) {
-    const h = Math.max(56, rawW * 0.36);
-    const cy = (minY + maxY) / 2;
-    minY = cy - h / 2;
-    maxY = cy + h / 2;
+  const ox = (vw * scale - cw) / 2, oy = (vh * scale - ch) / 2;
+  const xs = points.map((p) => p.x * scale - ox), ys = points.map((p) => p.y * scale - oy);
+  let minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const rawW = maxX - minX, rawH = maxY - minY;
+  if (rawH < 28) { const h = Math.max(56, rawW * 0.4); const cy = (minY + maxY) / 2; minY = cy - h / 2; maxY = cy + h / 2; }
+  const pad = Math.max(8, Math.min(rawW, Math.max(rawH, 28)) * 0.12);
+  minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+  const w = Math.min(cw - 8, Math.max(72, maxX - minX)), h = Math.min(ch - 8, Math.max(56, maxY - minY));
+  const left = Math.min(cw - w - 4, Math.max(4, minX)), top = Math.min(ch - h - 4, Math.max(4, minY));
+  return { left: (left / cw) * 100, top: (top / ch) * 100, width: (w / cw) * 100, height: (h / ch) * 100 };
+}
+
+type Decoder = (video: HTMLVideoElement) => Promise<{ text: string; points: Pt[] } | null>;
+
+async function createDecoder(): Promise<Decoder> {
+  const Native = (window as unknown as { BarcodeDetector?: NativeDetectorCtor }).BarcodeDetector;
+  if (Native) {
+    try {
+      const supported = (await Native.getSupportedFormats?.()) ?? NATIVE_FORMATS;
+      const formats = NATIVE_FORMATS.filter((f) => supported.includes(f));
+      if (formats.includes('qr_code') && formats.includes('ean_13')) {
+        const detector = new Native({ formats });
+        return async (video) => {
+          const [hit] = await detector.detect(video);
+          return hit ? { text: hit.rawValue, points: hit.cornerPoints ?? [] } : null;
+        };
+      }
+    } catch { /* fall back to ZXing */ }
   }
-  const pad = rawH >= 28 ? Math.max(4, Math.min(rawW, rawH) * 0.15) : 6;
-  minX = Math.max(4, minX - pad);
-  minY = Math.max(4, minY - pad);
-  maxX = Math.min(cw - 4, maxX + pad);
-  maxY = Math.min(ch - 4, maxY + pad);
-  const w = Math.min(cw - 8, Math.max(68, maxX - minX));
-  const h = Math.min(ch - 8, Math.max(56, maxY - minY));
-  const clampedLeft = Math.min(cw - w - 4, Math.max(4, minX));
-  const clampedTop = Math.min(ch - h - 4, Math.max(4, minY));
-  return {
-    left: (clampedLeft / cw) * 100,
-    top: (clampedTop / ch) * 100,
-    width: (w / cw) * 100,
-    height: (h / ch) * 100,
+  const [{ HTMLCanvasElementLuminanceSource }, lib] = await Promise.all([import('@zxing/browser'), import('@zxing/library')]);
+  const reader = new lib.MultiFormatReader();
+  reader.setHints(scanHints());
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let band = false;
+  // Alternate full frame and an upscaled centre band: thin 1D barcodes need more pixels per bar.
+  return async (video) => {
+    if (!ctx) return null;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    band = !band;
+    const sx = 0, sw = vw;
+    const sy = band ? Math.round(vh * 0.3) : 0, sh = band ? Math.round(vh * 0.4) : vh;
+    const k = band ? Math.min(2, 1600 / sw) : Math.min(1, 1280 / sw);
+    canvas.width = Math.round(sw * k); canvas.height = Math.round(sh * k);
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    try {
+      const r = reader.decodeWithState(new lib.BinaryBitmap(new lib.HybridBinarizer(new HTMLCanvasElementLuminanceSource(canvas))));
+      return { text: r.getText(), points: (r.getResultPoints() ?? []).map((p) => ({ x: sx + p.getX() / k, y: sy + p.getY() / k })) };
+    } catch { return null; }
   };
 }
 
@@ -66,60 +88,57 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
   const [lockedCode, setLockedCode] = useState('');
   const [phase, setPhase] = useState<'idle' | 'gliding' | 'locked'>('idle');
   const [box, setBox] = useState<ReticleBox>(IDLE_BOX);
-  const last = useRef({ code: '', time: 0 });
-  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const deliveryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let active = true;
-    let stop: (() => void) | undefined;
+    let busyUntil = 0;
+    let stream: MediaStream | null = null;
+    let loop: ReturnType<typeof setTimeout> | null = null;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const last = { code: '', time: 0 };
+    const later = (fn: () => void, ms: number) => { timers.push(setTimeout(() => { if (active) fn(); }, ms)); };
+
+    function found(text: string, points: Pt[]) {
+      const now = Date.now();
+      if (text === last.code && now - last.time < 1500) return;
+      last.code = text; last.time = now;
+      busyUntil = now + 1300; // pause decoding so the glide runs on a free main thread
+      const el = video.current;
+      const next = el ? computeReticle(el, points) : null;
+      requestAnimationFrame(() => { if (!active) return; if (next) setBox(next); setLockedCode(text); setPhase('gliding'); });
+      later(() => setPhase('locked'), 300);
+      later(() => callback.current(text), 520);
+      later(() => { setBox(IDLE_BOX); setLockedCode(''); setPhase('idle'); }, 1250);
+    }
+
     async function start() {
       try {
-        const { BrowserMultiFormatReader } = await import('@zxing/browser');
-        if (!active || !video.current) return;
-        const reader = new BrowserMultiFormatReader(scanHints(), {
-          delayBetweenScanAttempts: 120,
-          delayBetweenScanSuccess: 350,
-        });
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
-        const onResult = (result: import('@zxing/library').Result | undefined) => {
-            if (!result || !active) return;
-            const code = result.getText();
-            if (code === last.current.code && Date.now() - last.current.time < 1500) return;
-            last.current = { code, time: Date.now() };
-            const pts = result.getResultPoints?.() ?? [];
-            if (video.current) {
-              const next = computeReticle(video.current, pts);
-              if (next) setBox(next);
-            }
-            setLockedCode(code);
-            setPhase('gliding');
-            if (lockTimer.current) clearTimeout(lockTimer.current);
-            if (deliveryTimer.current) clearTimeout(deliveryTimer.current);
-            lockTimer.current = setTimeout(() => { if (active) setPhase('locked'); }, 300);
-            deliveryTimer.current = setTimeout(() => { if (active) callback.current(code); }, 550);
-            if (resetTimer.current) clearTimeout(resetTimer.current);
-            resetTimer.current = setTimeout(() => {
-              if (!active) return;
-              setBox(IDLE_BOX);
-              setLockedCode('');
-              setPhase('idle');
-            }, 1200);
-        };
         const attempts: MediaStreamConstraints[] = [
-          { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } },
+          { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } },
           { audio: false, video: { facingMode: 'environment' } },
           { audio: false, video: true },
         ];
-        let controls: { stop(): void } | null = null;
         let lastError: unknown;
-        for (const c of attempts) {
-          try { controls = await reader.decodeFromConstraints(c, video.current, (r) => onResult(r ?? undefined)); break; } catch (e) { lastError = e; }
-        }
-        if (!controls) throw lastError;
-        stop = () => controls!.stop();
-        if (!active) stop();
+        for (const c of attempts) { try { stream = await navigator.mediaDevices.getUserMedia(c); break; } catch (e) { lastError = e; } }
+        if (!stream) throw lastError;
+        if (!active) { stream.getTracks().forEach((t) => t.stop()); return; }
+        const track = stream.getVideoTracks()[0];
+        try { await track?.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }); } catch { /* optional */ }
+        const el = video.current;
+        if (!el) return;
+        el.srcObject = stream;
+        await el.play().catch(() => undefined);
+        const decode = await createDecoder();
+        const tick = async () => {
+          if (!active) return;
+          if (Date.now() >= busyUntil && el.readyState >= 2 && el.videoWidth) {
+            const hit = await decode(el).catch(() => null);
+            if (hit && active) found(hit.text, hit.points);
+          }
+          if (active) loop = setTimeout(() => void tick(), 90);
+        };
+        void tick();
       } catch (e) {
         if (!active) return;
         const name = e instanceof Error ? e.name : '';
@@ -130,10 +149,9 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
     void start();
     return () => {
       active = false;
-      if (resetTimer.current) clearTimeout(resetTimer.current);
-      if (lockTimer.current) clearTimeout(lockTimer.current);
-      if (deliveryTimer.current) clearTimeout(deliveryTimer.current);
-      stop?.();
+      if (loop) clearTimeout(loop);
+      timers.forEach(clearTimeout);
+      stream?.getTracks().forEach((t) => t.stop());
     };
   }, []);
 
@@ -144,16 +162,11 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
   const locked = phase === 'locked';
   return (
     <div className="scanner-viewport">
-      <video className="camera-view" ref={video} muted playsInline />
+      <video className="camera-view" ref={video} muted playsInline autoPlay />
       <div className="scanner-overlay" aria-hidden="true">
         <div
           className={`scanner-reticle ${phase}`}
-          style={{
-            left: `${box.left}%`,
-            top: `${box.top}%`,
-            width: `${box.width}%`,
-            height: `${box.height}%`,
-          }}
+          style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }}
         >
           <span className="scanner-corner tl" />
           <span className="scanner-corner tr" />
@@ -162,7 +175,7 @@ export function CameraScanner({ onScan }: { onScan: (code: string) => void }) {
           {phase === 'idle' && <span className="scanner-beam" />}
         </div>
         <div className={`scanner-hint${locked ? ' locked' : ''}`}>
-          {locked ? <><CheckCircle2 size={13} /> {lockedCode}</> : phase === 'gliding' ? 'Kod aniqlandi…' : 'QR yoki shtrix kodni ramkaga tuting'}
+          {locked ? <><CheckCircle2 size={13} /> <span translate="no">{lockedCode}</span></> : phase === 'gliding' ? 'Kod aniqlandi…' : 'QR yoki shtrix kodni ramkaga tuting'}
         </div>
       </div>
     </div>

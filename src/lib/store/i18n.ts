@@ -1,6 +1,7 @@
 // App language, stored per device. Uzbek Latin is the source text; Cyrillic is transliterated,
 // Russian and English come from the dictionary and fall back to the Uzbek source.
 import { useSyncExternalStore } from 'react';
+import { UI_DICT, UI_PATTERNS } from './i18n-dict';
 
 export type Language = 'uz' | 'uz-cyrl' | 'ru' | 'en';
 export const LANGUAGES: { value: Language; label: string }[] = [
@@ -91,12 +92,114 @@ export function toCyrillic(text: string): string {
   return out;
 }
 
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PATTERNS = Object.entries(UI_PATTERNS).map(([src, out]) => ({
+  src, out, re: new RegExp('^' + src.split(/\{\d\}/).map(esc).join('(.+?)') + '$', 's'),
+}));
+const fill = (tpl: string, vals: string[]) => tpl.replace(/\{(\d)\}/g, (_, i: string) => vals[Number(i)] ?? '');
+
+/** Translates known UI source text; returns null for text the app does not own (names, codes, numbers). */
+export function translateKnown(text: string, lang: Language): string | null {
+  const entry = DICT[text] ?? UI_DICT[text];
+  if (entry) return lang === 'uz' ? text : lang === 'uz-cyrl' ? toCyrillic(text) : lang === 'ru' ? entry[0] : entry[1];
+  for (const p of PATTERNS) {
+    const m = p.re.exec(text);
+    if (!m) continue;
+    const vals = m.slice(1);
+    if (lang === 'uz') return text;
+    if (lang === 'uz-cyrl') return fill(toCyrillic(p.src.replace(/\{(\d)\}/g, '\u0000$1\u0000')).replace(/\u0000(\d)\u0000/g, '{$1}'), vals);
+    return fill(lang === 'ru' ? p.out[0] : p.out[1], vals);
+  }
+  return null;
+}
+
 export function translate(text: string, lang: Language): string {
   if (lang === 'uz') return text;
-  if (lang === 'uz-cyrl') return toCyrillic(text);
-  const entry = DICT[text];
-  if (!entry) return text;
-  return lang === 'ru' ? entry[0] : entry[1];
+  const known = translateKnown(text, lang);
+  if (known !== null) return known;
+  return lang === 'uz-cyrl' ? toCyrillic(text) : text;
+}
+
+// Whole-page translation: every text node and label attribute the app renders is matched against the
+// dictionary, so components keep writing Uzbek Latin source text. Unknown text (user data) is left as is.
+const ATTRS = ['placeholder', 'aria-label', 'title'] as const;
+const textSource = new WeakMap<Text, { src: string; out: string }>();
+const attrSource = new WeakMap<Element, Map<string, { src: string; out: string }>>();
+const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE']);
+
+function translateString(current: string, rec: { src: string; out: string } | undefined, lang: Language): { src: string; out: string } | null {
+  const src = rec && current === rec.out ? rec.src : current;
+  const trimmed = src.trim();
+  if (!trimmed || !/\p{L}/u.test(trimmed)) return null;
+  const tr = translateKnown(trimmed.replace(/\s+/g, ' '), lang);
+  if (tr === null) return null;
+  const lead = src.match(/^\s*/)?.[0] ?? '', tail = src.match(/\s*$/)?.[0] ?? '';
+  return { src, out: lead + tr + tail };
+}
+function skipped(el: Element | null) { return !el || SKIP.has(el.tagName) || el.closest('[translate="no"]') !== null; }
+function doText(node: Text, lang: Language) {
+  if (skipped(node.parentElement)) return;
+  const rec = textSource.get(node);
+  const next = translateString(node.data, rec, lang);
+  if (!next) { if (rec && node.data !== rec.out) textSource.delete(node); return; }
+  textSource.set(node, next);
+  if (node.data !== next.out) node.data = next.out;
+}
+function doAttrs(el: Element, lang: Language) {
+  if (skipped(el)) return;
+  for (const a of ATTRS) {
+    const v = el.getAttribute(a);
+    if (v === null) continue;
+    let map = attrSource.get(el);
+    const next = translateString(v, map?.get(a), lang);
+    if (!next) continue;
+    if (!map) { map = new Map(); attrSource.set(el, map); }
+    map.set(a, next);
+    if (v !== next.out) el.setAttribute(a, next.out);
+  }
+}
+function doTree(root: Node, lang: Language) {
+  if (root.nodeType === 3) { doText(root as Text, lang); return; }
+  if (root.nodeType !== 1 && root.nodeType !== 9) return;
+  if (root.nodeType === 1) doAttrs(root as Element, lang);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) n.nodeType === 3 ? doText(n as Text, lang) : doAttrs(n as Element, lang);
+}
+
+let observer: MutationObserver | null = null;
+let titleSrc = '';
+function doTitle(lang: Language) {
+  const cur = document.title;
+  const rec = titleSrc ? { src: titleSrc, out: '' } : undefined;
+  const base = cur.split(' · ')[0] ?? cur;
+  if (rec && translateKnown(base, lang) === null && base !== titleSrc) titleSrc = '';
+  const src = titleSrc || base;
+  const tr = translateKnown(src, lang);
+  if (tr === null) return;
+  titleSrc = src;
+  const rest = cur.includes(' · ') ? cur.slice(cur.indexOf(' · ')) : '';
+  const next = tr + rest;
+  if (next !== cur) document.title = next;
+}
+/** Starts translating the live page; call once on the client after hydration. */
+export function startPageTranslation() {
+  if (observer || typeof document === 'undefined') return;
+  const run = () => { const lang = readLanguage(); observer?.disconnect(); doTree(document.body, lang); doTitle(lang); observe(); document.documentElement.classList.remove('i18n-pending'); };
+  const observe = () => observer?.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...ATTRS] });
+  observer = new MutationObserver((muts) => {
+    const lang = readLanguage();
+    observer?.disconnect();
+    for (const m of muts) {
+      if (m.type === 'childList') m.addedNodes.forEach((n) => doTree(n, lang));
+      else if (m.type === 'characterData') doText(m.target as Text, lang);
+      else doAttrs(m.target as Element, lang);
+    }
+    doTitle(lang);
+    observe();
+  });
+  new MutationObserver(() => doTitle(readLanguage())).observe(document.head, { subtree: true, childList: true, characterData: true });
+  listeners.add(run);
+  run();
 }
 
 const listeners = new Set<() => void>();

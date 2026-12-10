@@ -41,3 +41,7 @@ use the editor.
 - Keep theme and text-size choices per device in the store appearance module, applied by the root boot script before paint so pages never flash the wrong theme.
 - Print labels and receipts through an isolated iframe after codes finish rendering, so the app and dialogs never leak into the printout.
 - Translate UI through the store i18n module keyed by the Uzbek Latin source text; Cyrillic is transliterated automatically so only Russian and English need dictionary entries.
+
+- Serve public single-product passports through a bounded allowlisted SQL RPC; keep product-table owner policies and all private cost/financial fields unchanged.
+- Encode deployed-origin passport URLs in new QR labels and share URL extraction with scanner/POS; preserve legacy raw identifiers.
+- Keep the uploaded favicon only in public/favicon.png, independent of app branding.

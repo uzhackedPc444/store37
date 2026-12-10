@@ -1,0 +1,7 @@
+CREATE OR REPLACE FUNCTION public.product_passport(p_code text) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$ SELECT jsonb_build_object('name',p.name,'sku',p.sku,'qr_id',p.qr_id,'description',p.description,'brand',p.brand,'category',c.name,'selling_price',p.selling_price,'stock',p.stock,'unit',p.unit,'image_path',p.image_path,'store_name',coalesce((SELECT s.name FROM public.store_settings s WHERE s.id=true),'STORE CONTROL')) FROM public.products p LEFT JOIN public.categories c ON c.id=p.category_id WHERE NOT p.archived AND length(p_code) BETWEEN 1 AND 120 AND (p.qr_id::text=p_code OR p.sku=p_code) LIMIT 1 $$;
+REVOKE ALL ON FUNCTION public.product_passport(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.product_passport(text) TO anon, authenticated;
+CREATE OR REPLACE FUNCTION public.passport_image_visible(p_path text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$ SELECT EXISTS(SELECT 1 FROM public.products p WHERE p.image_path=p_path AND NOT p.archived) $$;
+REVOKE ALL ON FUNCTION public.passport_image_visible(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.passport_image_visible(text) TO anon,authenticated;
+CREATE POLICY passport_image_read ON storage.objects FOR SELECT TO anon,authenticated USING (bucket_id='product-images' AND public.passport_image_visible(name));

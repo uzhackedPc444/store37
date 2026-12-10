@@ -9,8 +9,7 @@ function decode(pixels: Uint8ClampedArray, width: number, height: number) {
 }
 
 describe('QR and barcode scanning', () => {
-  it('reads a product QR identifier from real QR pixels', () => {
-    const code = 'STORE-QR-12345';
+  it.each(['STORE-QR-12345', 'https://store37.lovable.app/p/3fef0af8-6231-4db8-a661-731ae1875a69'])('reads QR content from real pixels: %s', (code) => {
     const qr = QRCode.create(code);
     const scale = 6;
     const width = (qr.modules.size + 8) * scale;

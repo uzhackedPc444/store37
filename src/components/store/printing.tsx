@@ -4,6 +4,7 @@ import { Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Modal, ProductThumb } from './common';
 import { money, dateTime } from '@/lib/store/domain';
+import { productLink } from '@/lib/store/passport';
 import type { Product, Sale, Settings } from '@/lib/store/types';
 
 // Prints in an isolated iframe once QR images and barcode bars exist, so the modal and app never leak into the page.
@@ -42,7 +43,7 @@ function Codes({ product, qr, barcode }: { product: Product; qr: boolean; barcod
     let active = true;
     if (qr) {
       import('qrcode')
-        .then((m) => m.toDataURL(product.qr_id, { margin: 1, width: 280, errorCorrectionLevel: 'M' }))
+        .then((m) => m.toDataURL(productLink(product.qr_id, import.meta.env['VITE_PUBLIC_SITE_URL'] || (/^localhost$|^127\.0\.0\.1$/.test(window.location.hostname) || window.location.hostname.includes('id-preview--') ? 'https://store37.lovable.app' : window.location.origin)), { margin: 1, width: 280, errorCorrectionLevel: 'M' }))
         .then((v) => { if (active) setUrl(v); });
     }
     if (barcode) {

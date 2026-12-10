@@ -14,3 +14,7 @@
 - [x] Suppliers and purchases, finance, analytics, daily snapshots, settings and exports.
 - [x] Verify core flows, security, transaction integrity, and responsive layouts.
 - [x] Fix login redirect, server-side password change, 4-character minimum password, profile preferences, sign-out hygiene, and live browser verification.
+- [x] Deliver public Smart QR product passport with safe price and exact stock, image, new labels and legacy scanner compatibility.
+- [x] Set uploaded favicon only and prepare Vercel/Netlify deployment instructions; verify public pages and security.
+
+- [ ] Live Vercel/Netlify deployment verification waits for the owner to connect the repository and configure hosting environment values.

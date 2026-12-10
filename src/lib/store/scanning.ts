@@ -1,3 +1,4 @@
+import { scanCode } from './passport';
 import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 
 // Shared by the camera reader and decoding regression tests.
@@ -15,7 +16,7 @@ export function scanHints() {
 }
 
 export function scannedProduct<T extends { archived: boolean; barcode: string; qr_id: string; sku: string }>(products: T[], value: string): T | undefined {
-  const code = value.trim();
+  const code = scanCode(value);
   if (!code) return undefined;
   return products.find(p => !p.archived && [p.barcode, p.qr_id, p.sku].includes(code));
 }

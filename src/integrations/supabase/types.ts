@@ -774,6 +774,8 @@ export type Database = {
         }
         Returns: boolean
       }
+      passport_image_visible: { Args: { p_path: string }; Returns: boolean }
+      product_passport: { Args: { p_code: string }; Returns: Json }
       stock_status: { Args: { m: number; q: number }; Returns: string }
       store_action: { Args: { p_action: string; p_data: Json }; Returns: Json }
       store_authorized: { Args: Record<PropertyKey, never>; Returns: boolean }
